@@ -16,10 +16,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && npm run fixtures && node --test \"tests/*.test.js\"",
+    "test": "npm run build && npm run fixtures && node scripts/run-tests.mjs",
     "docs:rules": "node scripts/generate-rules-doc.mjs",
     "prepack": "npm run build",
-    "fixtures": "node scripts/make-fixtures.mjs"
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "test:ci": "npm run build && npm run fixtures && node scripts/run-tests.mjs"
   },
   "keywords": [
     "secrets",
