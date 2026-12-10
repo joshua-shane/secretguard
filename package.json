@@ -1,0 +1,52 @@
+{
+  "name": "secretguard",
+  "version": "0.1.0",
+  "description": "Self-contained secret scanner and git pre-commit hook for Node projects. 24+ format-validated detectors, SARIF output, baselining, Windows-native hooks. Zero runtime dependencies.",
+  "type": "module",
+  "bin": {
+    "secretguard": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && npm run fixtures && node --test \"tests/*.test.js\"",
+    "docs:rules": "node scripts/generate-rules-doc.mjs",
+    "prepack": "npm run build",
+    "fixtures": "node scripts/make-fixtures.mjs"
+  },
+  "keywords": [
+    "secrets",
+    "scanner",
+    "security",
+    "pre-commit",
+    "git",
+    "hook",
+    "sarif",
+    "ci",
+    "devsecops",
+    "credential-detection"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joshua-shane/secretguard"
+  },
+  "bugs": {
+    "url": "https://github.com/joshua-shane/secretguard/issues"
+  },
+  "homepage": "https://github.com/joshua-shane/secretguard#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "@types/node": "^24.0.0"
+  }
+}

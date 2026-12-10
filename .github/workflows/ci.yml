@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: typecheck, build, test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Clean fixtures must stay clean
+        run: node dist/cli.js scan examples/clean --fail-on info
+
+      - name: Leak detection must actually fire
+        run: |
+          set +e
+          node dist/cli.js scan examples/leaky --fail-on info > /dev/null
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit 1 on examples/leaky, got $code"
+            exit 1
+          fi
+
+      - name: secretguard scans itself
+        # The fixture dirs are excluded in .secretguard.json (they hold
+        # synthetic credentials by design). A leak anywhere else fails here.
+        run: node dist/cli.js scan . --fail-on high
+
+      - name: Docs match the rule registry
+        run: |
+          npm run docs:rules
+          git diff --exit-code docs/RULES.md || {
+            echo "docs/RULES.md is stale — run 'npm run docs:rules' and commit"; exit 1; }
+
+  windows:
+    name: hooks on Windows
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        shell: bash
