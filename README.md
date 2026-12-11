@@ -120,7 +120,7 @@ tested property, not a hope — see `tests/false-positives.test.js`.
 
 | Flag | Values | Default | Notes |
 | --- | --- | --- | --- |
-| `--format` | `table`, `json`, `sarif` | `table` | `--json` is shorthand for `--format json` |
+| `--format` | `table`, `json`, `sarif`, `annotations` | `table` | `--json` is shorthand for `--format json`; `annotations` emits GitHub Actions workflow commands |
 | `--fail-on` | `critical`, `high`, `medium`, `low`, `info` | `high` | Only findings at/above this severity affect the exit code |
 | `--config` | path | `.secretguard.json` | Also reads `secretguard.config.json` |
 | `--ignore` | glob (repeatable) | — | Added to the built-in excludes |
@@ -202,6 +202,22 @@ jobs:
 
 For a plain gate without code scanning, drop the SARIF step and run
 `secretguard scan . --fail-on critical` — exit code `1` fails the job.
+
+### Annotations without the SARIF permission
+
+Uploading SARIF needs `security-events: write`, which is unavailable on forks
+from protected branches and on repositories where code scanning is off.
+`--format annotations` emits GitHub Actions workflow commands instead, giving
+inline PR annotations with only `contents: read`:
+
+```yaml
+      - run: secretguard scan-diff --format annotations --fail-on high
+```
+
+Each finding prints one `::error file=…,line=…,title=…::message` line; critical
+and high map to `error`, medium to `warning`, low and info to `notice`. Values
+are escaped per the workflow-command grammar, so a comma or colon in a rule
+title cannot truncate the annotation.
 
 ## Suppressing findings
 
