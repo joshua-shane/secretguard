@@ -19,6 +19,7 @@ import {
   escapeWorkflowProperty,
 } from "../dist/formatters.js";
 import { validateConfig } from "../dist/config.js";
+import { secrets } from "../scripts/fixture-values.mjs";
 
 async function scanLeaky() {
   return scan({
@@ -98,16 +99,19 @@ test("clean input produces no annotation output at all", async () => {
 test("annotations never carry an unredacted secret", async () => {
   const result = await scanLeaky();
   const out = formatAnnotations(result);
-  for (const secret of [
-    "ghp_1Fa8Zq3XkL9mNpR2sTvW7yB4cD6eH0jK5Gh1",
-    "k3Jd9mPqXvLr2tNwYb8CsAh6FgUe0ZoiTnQxM4Jp",
-  ]) {
-    // The fixture tokens are fragment-assembled at run time, so compare against
-    // whatever the scan actually matched rather than a committed literal.
-    const raw = result.findings.map((f) => f.snippet).join("\n");
-    assert.ok(!raw.includes(secret), "snippet must already be redacted");
+  // Fragment-assembled, never a committed literal: this repo scans itself in CI
+  // and would (correctly) reject a hard-coded token in a test file.
+  for (const secret of [secrets.githubToken, secrets.awsSecretKey]) {
+    assert.ok(!out.includes(secret), "annotation output leaked a full credential");
+    assert.ok(
+      result.findings.every((f) => !f.snippet.includes(secret)),
+      "snippet must already be redacted"
+    );
   }
-  assert.ok(!out.includes("ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"));
+  const longestSecretish = result.findings
+    .map((f) => f.snippet)
+    .filter((s) => s.includes("****"));
+  assert.ok(longestSecretish.length > 0, "expected redaction markers in output");
 });
 
 test("CLI exposes the format and rejects unknown ones", () => {
