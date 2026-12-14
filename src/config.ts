@@ -13,10 +13,11 @@ export interface Config {
   excludeRules?: string[];
   maxFileSize?: number;
   baseline?: string;
-  format?: "table" | "json" | "sarif";
+  format?: "table" | "json" | "sarif" | "annotations";
 }
 
 const SEVERITIES = new Set(["critical", "high", "medium", "low", "info"]);
+const FORMATS = new Set(["table", "json", "sarif", "annotations"]);
 
 export async function loadConfig(
   explicitPath: string | undefined,
@@ -48,6 +49,13 @@ export async function loadConfig(
 export function validateConfig(cfg: Config, where: string): void {
   if (cfg.failOn !== undefined && !SEVERITIES.has(cfg.failOn)) {
     throw new Error(`${where}: failOn must be one of critical|high|medium|low|info`);
+  }
+  if (cfg.format !== undefined && !FORMATS.has(cfg.format)) {
+    // Without this, an unknown format silently produced table output, so a
+    // configuration intended for SARIF upload would emit human text instead.
+    throw new Error(
+      `${where}: format must be one of table|json|sarif|annotations, got "${cfg.format}"`
+    );
   }
   if (cfg.maxFileSize !== undefined && cfg.maxFileSize <= 0) {
     throw new Error(`${where}: maxFileSize must be positive`);

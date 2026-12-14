@@ -107,6 +107,65 @@ export function formatJson(result: ScanResult): string {
   ) + "\n";
 }
 
+/**
+ * GitHub Actions workflow commands (`::level ...::message`).
+ *
+ * Annotations give inline PR feedback without the `security-events: write`
+ * permission that SARIF upload requires, which matters on forks and on
+ * repositories where code scanning is not enabled.
+ *
+ * Escaping is the substantive part of this format: an unescaped comma or colon
+ * inside a property value is parsed as a property separator, silently truncating
+ * or corrupting the annotation rather than failing loudly. Per the workflow
+ * commands grammar, parameters escape `%`, CR, LF, `:` and `,`, while the
+ * message escapes only `%`, CR and LF.
+ */
+const ANNOTATION_LEVEL: Record<Severity, "error" | "warning" | "notice"> = {
+  critical: "error",
+  high: "error",
+  medium: "warning",
+  low: "notice",
+  info: "notice",
+};
+
+/** Escape a `key=value` parameter per the workflow-command grammar. */
+export function escapeWorkflowProperty(value: string): string {
+  return value
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A")
+    .replace(/:/g, "%3A")
+    .replace(/,/g, "%2C");
+}
+
+/** Escape the message body, where `:` and `,` are not separators. */
+export function escapeWorkflowMessage(value: string): string {
+  return value
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
+}
+
+export function formatAnnotations(result: ScanResult): string {
+  return (
+    result.findings
+      .map((f) => {
+        const level = ANNOTATION_LEVEL[f.severity];
+        const params = [
+          `file=${escapeWorkflowProperty(f.file)}`,
+          `line=${f.line}`,
+          `title=${escapeWorkflowProperty(`${f.id} (${f.severity})`)}`,
+        ].join(",");
+        const message = escapeWorkflowMessage(
+          `${f.title} — ${f.description} Fix: ${f.remediation}`
+        );
+        return `::${level} ${params}::${message}`;
+      })
+      // Empty output is correct when nothing matched; Actions ignores it.
+      .join("\n") + (result.findings.length ? "\n" : "")
+  );
+}
+
 const SARIF_LEVEL: Record<Severity, "error" | "warning" | "note"> = {
   critical: "error",
   high: "error",

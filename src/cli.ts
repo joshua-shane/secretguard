@@ -15,7 +15,7 @@ import { scanHistory } from "./history.js";
 import { installHooks, findGitDir } from "./hooks.js";
 import { writeBaseline, BASELINE_FILE_NAME } from "./baseline.js";
 import { loadConfig, type Config } from "./config.js";
-import { formatTable, formatJson, toSarif } from "./formatters.js";
+import { formatTable, formatJson, toSarif, formatAnnotations } from "./formatters.js";
 import { version } from "./version.js";
 
 const USAGE = `secretguard ${version} — find secrets before they ship
@@ -31,7 +31,7 @@ Global flags:
   --help, -h            This text
   --version             Print version
   --json                Shorthand for --format json
-  --format <f>          table | json | sarif  (default table)
+  --format <f>          table | json | sarif | annotations  (default table)
   --fail-on <severity>  critical|high|medium|low|info  (default: high)
   --config <file>       JSON config (default: .secretguard.json if present)
   --ignore <glob>       Extra ignore glob (repeatable)
@@ -52,7 +52,7 @@ Exit codes: 0 clean · 1 findings at/above threshold · 2 usage/internal error
 interface CliArgs {
   command: string;
   paths: string[];
-  format: "table" | "json" | "sarif";
+  format: "table" | "json" | "sarif" | "annotations";
   failOn: Severity;
   config?: string;
   ignore: string[];
@@ -123,8 +123,8 @@ export function parseArgs(argv: string[]): CliArgs {
         break;
       case "--format": {
         const v = take(i, "format");
-        if (v !== "table" && v !== "json" && v !== "sarif") {
-          throw new UsageError(`--format must be table|json|sarif, got "${v}"`);
+        if (v !== "table" && v !== "json" && v !== "sarif" && v !== "annotations") {
+          throw new UsageError(`--format must be table|json|sarif|annotations, got "${v}"`);
         }
         args.format = v;
         i++;
@@ -359,6 +359,9 @@ async function run(args: CliArgs): Promise<number> {
     emit(formatJson(result).trimEnd());
   } else if (args.format === "sarif") {
     emit(JSON.stringify(toSarif(result), null, 2));
+  } else if (args.format === "annotations") {
+    const ann = formatAnnotations(result).trimEnd();
+    if (ann) emit(ann);
   } else {
     const table = formatTable(result, { color: args.color, quiet: args.quiet });
     emit(table);
