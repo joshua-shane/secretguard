@@ -200,9 +200,9 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
 
   let baseline = opts.baseline;
   if (baseline === undefined) {
-    baseline =
-      (await loadBaseline(path.join(opts.baseDir, BASELINE_FILE_NAME))) ??
-      undefined;
+    const from =
+      opts.baselineFile ?? path.join(opts.baseDir, BASELINE_FILE_NAME);
+    baseline = (await loadBaseline(from)) ?? undefined;
   }
 
   const raw: RawFinding[] = [];
@@ -234,7 +234,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
     }
   }
 
-  const { kept, removed } = applyBaseline(raw, baseline);
+  const { kept, removed, expired } = applyBaseline(raw, baseline);
   const findings = sanitize(kept) as Finding[];
   findings.sort(
     (a, b) =>
@@ -243,6 +243,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
   return {
     findings,
     suppressed: removed,
+    expiredBaseline: expired,
     filesScanned,
     filesSkipped,
   };

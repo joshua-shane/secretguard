@@ -68,15 +68,33 @@ export function collectIgnoreDirectives(text: string): IgnoreDirective[] {
   return out;
 }
 
-/** Remove findings covered by the baseline. Returns [kept, removedCount]. */
+/**
+ * Remove findings covered by the baseline. Entries carrying an `expires` date
+ * stop suppressing once that date has passed, so an accepted finding resurfaces
+ * rather than disappearing permanently.
+ *
+ * Comparison is date-only and treats today as still valid: expiries mean "this
+ * exception was agreed for a window", and revoking a day early just creates
+ * noise people learn to ignore.
+ */
 export function applyBaseline<T extends Finding>(
   findings: T[],
-  baseline: BaselineFile | null | undefined
-): { kept: T[]; removed: number } {
+  baseline: BaselineFile | null | undefined,
+  now: Date = new Date()
+): { kept: T[]; removed: number; expired: number } {
   if (!baseline || baseline.entries.length === 0) {
-    return { kept: findings, removed: 0 };
+    return { kept: findings, removed: 0, expired: 0 };
   }
-  const accepted = new Set(baseline.entries.map((e) => e.fingerprint));
-  const kept = findings.filter((f) => !f.fingerprint || !accepted.has(f.fingerprint));
-  return { kept, removed: findings.length - kept.length };
+  const today = now.toISOString().slice(0, 10);
+  const active = new Set<string>();
+  let expired = 0;
+  for (const e of baseline.entries) {
+    if (e.expires && e.expires < today) {
+      expired++;
+      continue;
+    }
+    active.add(e.fingerprint);
+  }
+  const kept = findings.filter((f) => !f.fingerprint || !active.has(f.fingerprint));
+  return { kept, removed: findings.length - kept.length, expired };
 }
