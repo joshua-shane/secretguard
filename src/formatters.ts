@@ -67,7 +67,13 @@ export function formatTable(result: ScanResult, opts: FormatOptions): string {
   if (!opts.quiet) {
     rows.push("");
     rows.push(
-      `${findings.length} finding(s) · ${result.filesScanned} files scanned · ${result.suppressed} suppressed by baseline/ignore`
+      `${findings.length} finding(s) · ${result.filesScanned} files scanned · ${result.suppressed} suppressed by baseline/ignore` +
+      // An expired baseline must be visible: otherwise the operator sees a
+      // shrinking suppressed count with no explanation of why entries stopped
+      // applying.
+      (result.expiredBaseline > 0
+        ? ` · ${result.expiredBaseline} baseline entry(ies) EXPIRED and no longer suppress`
+        : "")
     );
   }
   return rows.join("\n");
@@ -96,6 +102,7 @@ export function formatJson(result: ScanResult): string {
       summary: {
         findings: result.findings.length,
         suppressed: result.suppressed,
+        expiredBaseline: result.expiredBaseline,
         filesScanned: result.filesScanned,
         filesSkipped: result.filesSkipped,
       },

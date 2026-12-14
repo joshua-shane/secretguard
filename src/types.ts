@@ -103,6 +103,11 @@ export interface ScanResult {
   findings: Finding[];
   /** Findings removed by inline ignores, baseline, or denylist (for --quiet off reporting). */
   suppressed: number;
+  /**
+   * Baseline entries whose expiry has passed. Their findings are re-reported,
+   * so this is surfaced separately rather than folded into `suppressed`.
+   */
+  expiredBaseline: number;
   filesScanned: number;
   filesSkipped: number;
 }
@@ -117,6 +122,12 @@ export interface ScanOptions {
   onlyRules?: string[];
   excludeRules?: string[];
   baseline?: BaselineFile;
+  /**
+   * Absolute path to the baseline file to load when `baseline` is not already
+   * provided. Without this, `--baseline` is accepted and silently ignored, so a
+   * CI job pointing at a committed baseline suppresses nothing.
+   */
+  baselineFile?: string;
   /** Max file size in bytes to scan. Larger files are skipped. */
   maxFileSize: number;
 }
@@ -127,6 +138,13 @@ export interface BaselineEntry {
   file: string;
   reason?: string;
   addedAt?: string;
+  /**
+   * ISO date (YYYY-MM-DD) after which the entry stops suppressing. Without an
+   * expiry a baseline is permanent: a credential that was accepted as
+   * "known and rotating" stays hidden forever, including after the rotation
+   * never happened. Absent means never expires, for backwards compatibility.
+   */
+  expires?: string;
 }
 
 export interface BaselineFile {

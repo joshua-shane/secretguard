@@ -13,7 +13,7 @@ import { ALL_RULES } from "./rules/index.js";
 import { scanDiffText, readStagedDiff, readStdinSync } from "./diff.js";
 import { scanHistory } from "./history.js";
 import { installHooks, findGitDir } from "./hooks.js";
-import { writeBaseline, BASELINE_FILE_NAME } from "./baseline.js";
+import { writeBaseline, loadBaseline, BASELINE_FILE_NAME } from "./baseline.js";
 import { loadConfig, type Config } from "./config.js";
 import { formatTable, formatJson, toSarif } from "./formatters.js";
 import { version } from "./version.js";
@@ -44,6 +44,8 @@ Global flags:
   --max-blobs <n>       scan-history: hard cap on blobs read (default 50000)
   --stdin               scan-diff: read the unified diff from stdin
   --baseline <file>     Override baseline file location
+  --expires-days <n>    baseline: entries stop suppressing after n days
+  --reason <text>       baseline: why these findings are accepted
   --output <file>       Write formatted output to a file instead of stdout
 
 Exit codes: 0 clean · 1 findings at/above threshold · 2 usage/internal error
@@ -61,6 +63,10 @@ interface CliArgs {
   quiet: boolean;
   color: boolean;
   maxFileSize: number;
+  /** Days until newly written baseline entries expire (baseline command). */
+  expiresDays?: number;
+  /** Reason recorded against newly written baseline entries. */
+  reason?: string;
   since?: string;
   maxBlobs: number;
   stdin: boolean;
@@ -166,6 +172,22 @@ export function parseArgs(argv: string[]): CliArgs {
         args.maxFileSize = Number(take(i, "max-file-size"));
         if (!Number.isFinite(args.maxFileSize) || args.maxFileSize <= 0) {
           throw new UsageError("--max-file-size must be a positive byte count");
+        }
+        i++;
+        break;
+      case "--expires-days": {
+        const v = Number(take(i, "expires-days"));
+        if (!Number.isInteger(v) || v <= 0) {
+          throw new UsageError("--expires-days must be a positive whole number of days");
+        }
+        args.expiresDays = v;
+        i++;
+        break;
+      }
+      case "--reason":
+        args.reason = take(i, "reason");
+        if (!args.reason || args.reason.trim().length === 0) {
+          throw new UsageError("--reason must not be empty");
         }
         i++;
         break;
@@ -288,6 +310,11 @@ async function run(args: CliArgs): Promise<number> {
   if (args.command === "scan" || args.command === "baseline") {
     const baselineOverride =
       args.command === "baseline" ? null : undefined;
+    // Resolved against the invocation directory, like --output, so the same
+    // relative path means the same file to both commands.
+    const baselineFile = args.baselineFile
+      ? path.resolve(process.cwd(), args.baselineFile)
+      : undefined;
     result = await scan({
       roots: scanPaths,
       baseDir,
@@ -297,10 +324,24 @@ async function run(args: CliArgs): Promise<number> {
       excludeRules: args.excludeRules,
       maxFileSize: args.maxFileSize,
       baseline: baselineOverride ?? undefined,
+      baselineFile,
     });
     if (args.command === "baseline") {
-      const target = await writeBaseline(baseDir, result.findings);
-      emit(`Wrote ${result.findings.length} fingerprint(s) to ${repoRel(baseDir, target)}`);
+      const target = await writeBaseline(baseDir, result.findings, {
+        expiresDays: args.expiresDays,
+        reason: args.reason,
+        file: baselineFile,
+      });
+      // Report the resolved path, not a name relative to the scan target: the
+      // old message claimed ".secretguard.baseline.json" while writing into the
+      // scanned directory, which sent people looking in the wrong place.
+      const shown = path.relative(process.cwd(), target) || target;
+      const existing = await loadBaseline(target);
+      emit(
+        `Baseline now holds ${existing?.entries.length ?? 0} fingerprint(s) ` +
+          `(+${result.findings.length} new) in ${shown}` +
+          (args.expiresDays ? ` · expires after ${args.expiresDays} day(s)` : " · never expires")
+      );
       return 0;
     }
   } else if (args.command === "scan-diff") {
@@ -316,6 +357,7 @@ async function run(args: CliArgs): Promise<number> {
     result = {
       findings: ds.findings,
       suppressed: 0,
+      expiredBaseline: 0,
       filesScanned: ds.files,
       filesSkipped: 0,
     };
@@ -336,6 +378,7 @@ async function run(args: CliArgs): Promise<number> {
     result = {
       findings,
       suppressed: 0,
+      expiredBaseline: 0,
       filesScanned: 0,
       filesSkipped: 0,
     };

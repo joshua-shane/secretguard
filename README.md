@@ -7,7 +7,7 @@ scanning, and pre-commit hooks that work natively on Windows and POSIX shells.
 ![CI](https://github.com/joshua-shane/secretguard/actions/workflows/ci.yml/badge.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **32 detectors** · 6 critical, 15 high, 11 medium · **44 passing tests** ·
+> **32 detectors** · 6 critical, 15 high, 11 medium · **55 passing tests** ·
 > **0 runtime dependencies**
 
 ---
@@ -129,7 +129,9 @@ tested property, not a hope — see `tests/false-positives.test.js`.
 | `--max-file-size` | bytes | `1048576` | Larger files are skipped and counted in `filesSkipped` |
 | `--since` | date | — | `scan-history` only |
 | `--max-blobs` | int | `50000` | `scan-history` cost cap |
-| `--baseline` | path | `.secretguard.baseline.json` | |
+| `--baseline` | path | `.secretguard.baseline.json` | `scan` reads and `baseline` writes this file; resolved against the current directory, and parent directories are created |
+| `--expires-days <n>` | positive integer | none (never expires) | `baseline` only: entries stop suppressing after n days |
+| `--reason <text>` | non-empty string | generic text | `baseline` only: recorded against newly added entries |
 | `--output` | path | stdout | Writes the formatted report to a file |
 | `--quiet`, `--no-color`, `--help`, `--version` | — | | |
 
@@ -222,7 +224,7 @@ line, which hid real secrets.
 **Baseline**, for adopting the tool on a repository that already has findings:
 
 ```bash
-secretguard baseline .          # writes .secretguard.baseline.json
+secretguard baseline . --expires-days 90 --reason "SEC-118 rotation programme"
 ```
 
 The baseline stores fingerprints (rule + file + secret), never the secret
@@ -230,12 +232,25 @@ itself, so it is safe to commit. Suppressed findings are counted in the summary
 rather than vanishing silently — `40 findings · 3 suppressed`. Do not use it to
 accept a live credential; rotate first, then baseline the residue.
 
+Pass `--expires-days` and entries stop suppressing on their own. A baseline with
+no expiry is a permanent exemption, and in practice "we are rotating this" turns
+into nobody remembering why it was accepted. Expired entries are counted and
+reported (`· 2 baseline entry(ies) EXPIRED and no longer suppress`) in the table
+summary and in the JSON `summary` object rather than quietly dropping out, so a
+shrinking suppressed count is always explained. Omitting `--expires-days` keeps
+entries valid indefinitely, which is the right choice for a genuinely false
+positive.
+
+`baseline` merges into the existing file instead of replacing it: entries keep
+their original reason, `addedAt` and expiry, and only new fingerprints are
+appended. Re-running the command is safe and idempotent.
+
 ## Development
 
 ```bash
 npm install
 npm run build       # tsc → dist/
-npm test            # 44 tests, node:test, fully offline
+npm test            # 55 tests, node:test, fully offline
 npm run typecheck
 npm run docs:rules  # regenerate docs/RULES.md from the registry
 ```
